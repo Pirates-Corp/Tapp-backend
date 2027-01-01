@@ -27,7 +27,7 @@ authRoutes.get('/me', async (req, res) => {
   })
 })
 
-authRoutes.post('/code', limit(10, 15), async (req, res) => {
+authRoutes.post('/code', limit('login-code', 10, 15), async (req, res) => {
   const { email } = parse(sendCodeInput, req.body)
   if (await mayEnter(email)) {
     const code = await createCode({ purpose: 'tailor', email })
@@ -37,7 +37,7 @@ authRoutes.post('/code', limit(10, 15), async (req, res) => {
   res.json({ ok: true })
 })
 
-authRoutes.post('/verify', limit(20, 15), async (req, res) => {
+authRoutes.post('/verify', limit('login-verify', 20, 15), async (req, res) => {
   const { email, code } = parse(verifyInput, req.body)
   if (!(await useCode({ purpose: 'tailor', email }, code))) throw wrongCode()
   await startSession(res, String((await signIn({ email }))._id))
@@ -49,14 +49,14 @@ authRoutes.post('/logout', (_req, res) => {
   res.json({ ok: true })
 })
 
-authRoutes.get('/google', limit(30, 15), async (_req, res) => {
+authRoutes.get('/google', limit('google', 30, 15), async (_req, res) => {
   if (!googleEnabled()) throw new AppError(404, 'not_found', 'Google login is not set up yet.')
   const { url, secrets } = startGoogle()
   res.cookie(GOOGLE_COOKIE, await signState(secrets), cookieOptions(600_000))
   res.redirect(url)
 })
 
-authRoutes.get('/google/callback', limit(30, 15), async (req, res) => {
+authRoutes.get('/google/callback', limit('google-callback', 30, 15), async (req, res) => {
   const fail = (why: string) => res.redirect(`${config.APP_URL}/login?error=${why}`)
   const secrets = (await readState(req.cookies?.[GOOGLE_COOKIE])) as { state: string; nonce: string; verifier: string } | null
   res.clearCookie(GOOGLE_COOKIE, { path: '/' })

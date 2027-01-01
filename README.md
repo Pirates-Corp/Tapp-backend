@@ -47,7 +47,28 @@ Build the `Dockerfile`, or run `npm ci && npm run build && npm start`. Set the v
 
 The frontend passes `/api` requests on to this server, so this server does not need a public address. If a web server such as nginx sends `/api` here directly, it must pass `X-Forwarded-For`. Set `TRUST_PROXY` to the number of proxies each request passes through.
 
-Run one copy of the server for now. The limits on tries per visitor are kept in its memory.
+### On Vercel
+
+The repositories belong to a GitHub organization and are private, so the Vercel team needs the Pro plan. Make one project for each repository. `vercel.json` already sets the framework and the Mumbai region.
+
+1. **MongoDB Atlas:** create a cluster in Mumbai and a database user. Vercel has no fixed addresses, so network access must allow `0.0.0.0/0`. Use a long random password.
+2. **Backend project:** set these production variables, then deploy. Open `/api/health` to check that it answers `{"ok":true}`.
+
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `APP_URL` | The address of the frontend, such as `https://YOUR-SITE` |
+| `MONGODB_URI` | From Atlas, with the database name `tapp` |
+| `SESSION_SECRET`, `PROXY_SECRET` | Two different results of `openssl rand -hex 32` |
+| `PLATFORM_ADMIN_EMAILS` | Your email |
+| `RESEND_API_KEY`, `EMAIL_FROM` | From Resend, after you verify your domain there |
+| `STORAGE`, `S3_BUCKET`, `S3_REGION` | `s3`, and your bucket |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | The keys of the AWS user |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional |
+
+3. **Frontend project:** set `BACKEND_URL` to the backend's address and `PROXY_SECRET` to the same value as in the backend, then deploy.
+
+The backend's own address is public, but it refuses requests without `PROXY_SECRET`. Turn off Vercel Authentication for the backend's production address, or the frontend cannot reach it.
 
 ### Google login
 

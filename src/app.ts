@@ -6,6 +6,7 @@ import { config } from './config/index.js'
 import { requireShop, requireUser } from './middleware/auth.js'
 import { errors, unknownRoute } from './middleware/errors.js'
 import { sameOrigin } from './middleware/security.js'
+import { onlyFromWebsite } from './middleware/visitor.js'
 import { authRoutes } from './modules/auth/routes.js'
 import { inviteRoutes } from './modules/auth/invites.js'
 import { contactRoutes } from './modules/contacts/routes.js'
@@ -27,6 +28,7 @@ export function createApp() {
     const ok = mongoose.connection.readyState === 1
     res.status(ok ? 200 : 503).json({ ok })
   })
+  api.use(onlyFromWebsite)
   if (config.STORAGE === 'local') api.use('/files', fileRoutes)
 
   api.use((_req, res, next) => {

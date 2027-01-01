@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions'
 import { Router } from 'express'
 import { config } from '../../config/index.js'
 import { sendEmail } from '../../lib/email.js'
@@ -40,13 +41,13 @@ publicRoutes.get('/shops/:slug', async (req, res) => {
   res.json({ shop: publicShopView(shop), products: await Promise.all(products.map(productView)), slots: slots.map(slotView) })
 })
 
-publicRoutes.post('/shops/:slug/uploads', limit(30, 15), async (req, res) => {
+publicRoutes.post('/shops/:slug/uploads', limit('uploads', 30, 15), async (req, res) => {
   const shop = await shopBySlug(req.params.slug)
   const { contentType, size } = parse(photoInput, req.body)
   res.status(201).json(await uploadLink(newPhotoKey(String(shop._id), 'orders', contentType), contentType, size))
 })
 
-publicRoutes.post('/shops/:slug/orders', limit(20, 15), async (req, res) => {
+publicRoutes.post('/shops/:slug/orders', limit('orders', 20, 15), async (req, res) => {
   const shop = await shopBySlug(req.params.slug)
   const input = parse(bookingInput, req.body)
   const o = await createOrder(shop, input, 'customer', await customerProof(req, String(shop._id)))
@@ -57,7 +58,7 @@ publicRoutes.post('/shops/:slug/orders', limit(20, 15), async (req, res) => {
 const savedEmails = (shop: ShopDoc, key: string) => Contacts.distinct('email', { shopId: shop._id, phoneKey: key, email: { $ne: '' } })
 
 /* The answer is the same whether or not the number is saved, so nobody can look up who is a customer. */
-publicRoutes.post('/shops/:slug/returning/code', limit(10, 15), async (req, res) => {
+publicRoutes.post('/shops/:slug/returning/code', limit('customer-code', 10, 15), async (req, res) => {
   const shop = await shopBySlug(req.params.slug)
   const key = phoneKey(parse(returningCodeInput, req.body).phone)
   const send = async () => {
@@ -67,13 +68,15 @@ publicRoutes.post('/shops/:slug/returning/code', limit(10, 15), async (req, res)
     }
   }
   const sending = send().catch((e) => console.error('Customer code not sent', e))
+  // Vercel would otherwise stop the work once the answer is sent.
+  waitUntil(sending)
   if (config.NODE_ENV === 'test') await sending
   res.json({ ok: true })
 })
 
 const people = async (shop: ShopDoc, p: CustomerProof) => (await Contacts.find(provenPeople(shop._id, p)).sort({ createdAt: 1 }).lean()).map(personView)
 
-publicRoutes.post('/shops/:slug/returning/verify', limit(20, 15), async (req, res) => {
+publicRoutes.post('/shops/:slug/returning/verify', limit('customer-verify', 20, 15), async (req, res) => {
   const shop = await shopBySlug(req.params.slug)
   const input = parse(returningVerifyInput, req.body)
   const key = phoneKey(input.phone)
@@ -105,7 +108,7 @@ publicRoutes.get('/track/:token', async (req, res) => {
   res.json(trackView(o, shop))
 })
 
-publicRoutes.put('/track/:token/delivery', limit(20, 15), async (req, res) => {
+publicRoutes.put('/track/:token/delivery', limit('delivery', 20, 15), async (req, res) => {
   const { o, shop } = await byToken(req.params.token)
   if (o.status === 'handed' || o.status === 'cancelled') throw conflict('This order is finished, so this can no longer be changed.')
   const { getBy, deliveryAddress } = parse(deliveryInput, req.body)
