@@ -1,7 +1,9 @@
 import type { NextFunction, Request, Response } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { config } from '../config/index.js'
 import { AppError } from '../lib/errors.js'
+import { RateStore } from '../lib/rate-store.js'
+import { visitorIp } from './visitor.js'
 
 /** Refuses changes sent by other websites. Login cookies are also SameSite=Lax; this is a second lock. */
 export function sameOrigin(req: Request, _res: Response, next: NextFunction) {
@@ -12,10 +14,12 @@ export function sameOrigin(req: Request, _res: Response, next: NextFunction) {
 }
 
 /** Limits how often one visitor can do something that sends email or creates records. */
-export const limit = (max: number, minutes: number) =>
+export const limit = (name: string, max: number, minutes: number) =>
   rateLimit({
     windowMs: minutes * 60_000,
     limit: max,
+    store: new RateStore(name),
+    keyGenerator: (req) => ipKeyGenerator(visitorIp(req)),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skip: () => config.NODE_ENV === 'test',
@@ -26,6 +30,7 @@ export const limit = (max: number, minutes: number) =>
 export const emailLimit = rateLimit({
   windowMs: 24 * 3600_000,
   limit: 50,
+  store: new RateStore('shop-email'),
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   keyGenerator: (_req, res) => String(res.locals.shop._id),

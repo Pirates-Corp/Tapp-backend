@@ -14,10 +14,13 @@ type Kind = 'orders' | 'products'
 const VIEW_SECONDS = 3600
 const UPLOAD_SECONDS = 300
 
+const { S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = config
+// Without these, the SDK finds the keys itself, such as the server's AWS role.
+const keys = accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined
 const s3 =
   config.STORAGE === 's3'
     ? // The browser sends only the photo, so the SDK must not expect a checksum with it.
-      new S3Client({ region: config.S3_REGION, requestChecksumCalculation: 'WHEN_REQUIRED' })
+      new S3Client({ region: config.S3_REGION, requestChecksumCalculation: 'WHEN_REQUIRED', credentials: keys })
     : null
 
 export const newPhotoKey = (shopId: string, kind: Kind, type: PhotoType) => `shops/${shopId}/${kind}/${randomUUID()}.${EXT[type]}`
