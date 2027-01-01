@@ -1,0 +1,34 @@
+import type { NextFunction, Request, Response } from 'express'
+import { rateLimit } from 'express-rate-limit'
+import { config } from '../config/index.js'
+import { AppError } from '../lib/errors.js'
+
+/** Refuses changes sent by other websites. Login cookies are also SameSite=Lax; this is a second lock. */
+export function sameOrigin(req: Request, _res: Response, next: NextFunction) {
+  const origin = req.get('origin')
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin && origin !== config.APP_URL)
+    throw new AppError(403, 'wrong_origin', 'This request came from another website.')
+  next()
+}
+
+/** Limits how often one visitor can do something that sends email or creates records. */
+export const limit = (max: number, minutes: number) =>
+  rateLimit({
+    windowMs: minutes * 60_000,
+    limit: max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: () => config.NODE_ENV === 'test',
+    handler: (_req, res) => void res.status(429).json({ error: { code: 'too_many', message: 'Too many tries. Please wait a few minutes.' } }),
+  })
+
+/** Emails a shop may send its customers in a day, so that one shop cannot use up everyone's sending limit. */
+export const emailLimit = rateLimit({
+  windowMs: 24 * 3600_000,
+  limit: 50,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (_req, res) => String(res.locals.shop._id),
+  skip: () => config.NODE_ENV === 'test',
+  handler: (_req, res) => void res.status(429).json({ error: { code: 'too_many', message: 'Your shop has sent 50 emails today. Please use WhatsApp, or send more tomorrow.' } }),
+})

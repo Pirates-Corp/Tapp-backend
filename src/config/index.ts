@@ -1,0 +1,53 @@
+import { z } from 'zod'
+
+const list = z
+  .string()
+  .default('')
+  .transform((s) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))
+
+// An empty value in a .env file means "not set".
+const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().optional())
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().default(4000),
+    MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/tapp'),
+    /** Public address of the website, without a slash at the end. Used in links and to check where requests come from. */
+    APP_URL: z.string().default('http://localhost:3000').transform((s) => s.replace(/\/+$/, '')),
+    SESSION_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).default('development-only-secret-change-me-please')),
+    /** How many proxies sit in front of this server. Needed to see each visitor's own IP address. */
+    TRUST_PROXY: z.coerce.number().default(1),
+    SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
+    /** People who can invite tailors. They can always sign in. */
+    PLATFORM_ADMIN_EMAILS: list,
+    GOOGLE_CLIENT_ID: optional,
+    GOOGLE_CLIENT_SECRET: optional,
+    RESEND_API_KEY: optional,
+    EMAIL_FROM: optional,
+    STORAGE: z.enum(['local', 's3']).default('local'),
+    LOCAL_UPLOAD_DIR: z.string().default('uploads'),
+    S3_BUCKET: optional,
+    S3_REGION: z.string().default('ap-south-1'),
+    TIME_ZONE: z.string().default('Asia/Kolkata'),
+  })
+  .superRefine((c, ctx) => {
+    const need = (ok: unknown, message: string) => {
+      if (!ok) ctx.addIssue({ code: 'custom', message })
+    }
+    need(!c.GOOGLE_CLIENT_ID === !c.GOOGLE_CLIENT_SECRET, 'Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither')
+    need(c.STORAGE !== 's3' || c.S3_BUCKET, 'S3_BUCKET is required when STORAGE is s3')
+    need(!c.RESEND_API_KEY || c.EMAIL_FROM, 'EMAIL_FROM is required with RESEND_API_KEY')
+    if (c.NODE_ENV !== 'production') return
+    need(!c.SESSION_SECRET.startsWith('development-only'), 'Set SESSION_SECRET to a long random text')
+    need(c.APP_URL.startsWith('https://'), 'APP_URL must start with https:// in production')
+    need(c.RESEND_API_KEY, 'RESEND_API_KEY is required in production, because login codes go by email')
+  })
+
+export function loadConfig(env: NodeJS.ProcessEnv) {
+  const r = schema.safeParse(env)
+  if (!r.success) throw new Error('Bad settings:\n' + r.error.issues.map((i) => `- ${i.path.join('.')} ${i.message}`).join('\n'))
+  return r.data
+}
+
+export const config = loadConfig(process.env)

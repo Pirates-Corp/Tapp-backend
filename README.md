@@ -1,3 +1,70 @@
 # Tapp backend
 
 Express API for the tailor booking app. The screens are in the Tapp-frontend repository.
+
+## Run it on your computer
+
+You need Node.js 22 or newer and MongoDB. With Docker, `docker compose up -d` starts a MongoDB.
+
+```bash
+npm install
+cp .env.example .env     # set PLATFORM_ADMIN_EMAILS to your own email
+npm run dev              # http://localhost:4000/api/health
+```
+
+Then start the frontend and open http://localhost:3000/login. Without a Resend key, login codes are printed in this terminal. Without S3, photos go to the `uploads` folder.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the server and restarts on changes |
+| `npm test` | Runs the tests on a throwaway MongoDB (the first run downloads it) |
+| `npm run typecheck`, `npm run lint` | Checks the code |
+| `npm run build`, `npm start` | Builds and runs the production version |
+| `npm run invite -- tailor@example.com` | Invites a tailor. The platform owner can also do this in the app, on the Invites page |
+
+## How the code is arranged
+
+```
+src/
+  server.ts       starts the server
+  app.ts          Express setup and routes
+  config/         settings read from .env
+  middleware/     login check, shop check, errors, rate limits
+  modules/        one folder per feature: model, schema, service, routes
+  lib/            email, photo storage, database, helpers
+tests/
+```
+
+Rules to keep when changing it:
+
+- **Every query on products, slots, contacts and orders must include `shopId`.** `lib/tenant.ts` refuses one that does not, and `tests/tenancy.test.ts` tries to reach another shop's data. Add new tailor routes to that test.
+- **Places in a slot change only through `takePlaces` and `freePlaces`**, which check the limit in one database step.
+- **Balances are worked out from payments**, never stored.
+
+## Put it online
+
+Build the `Dockerfile`, or run `npm ci && npm run build && npm start`. Set the values in `.env.example`, with `NODE_ENV=production`. The server refuses to start when a required value is missing.
+
+The frontend passes `/api` requests on to this server, so this server does not need a public address. If a web server such as nginx sends `/api` here directly, it must pass `X-Forwarded-For`. Set `TRUST_PROXY` to the number of proxies each request passes through.
+
+Run one copy of the server for now. The limits on tries per visitor are kept in its memory.
+
+### Google login
+
+1. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a project and an OAuth client of type **Web application**.
+2. Add the redirect address `https://YOUR-SITE/api/auth/google/callback`, and `http://localhost:3000/api/auth/google/callback` for development.
+3. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+The Google button appears on the login page once both are set.
+
+### Photos on Amazon S3
+
+1. Create a bucket with **Block all public access** on.
+2. Give the server's AWS user `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::YOUR-BUCKET/*`.
+3. Let the website upload to it, in the bucket's CORS settings:
+
+```json
+[{ "AllowedOrigins": ["https://YOUR-SITE"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+```
+
+4. Set `STORAGE=s3`, `S3_BUCKET` and `S3_REGION`.
