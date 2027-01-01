@@ -44,6 +44,16 @@ describe('saved automatically', () => {
     const [after] = await people()
     expect(after).toMatchObject({ id: c.id, name: 'Anitha Rao', email: 'anitha@example.com', unit: 'cm', measurements: { Bust: '91.4', Waist: '80' } })
   })
+
+  it('correcting an old order leaves newer saved details alone', async () => {
+    await book(s)
+    const old = await firstOrder(s)
+    const [c] = await people()
+    await s.agent.put(`/api/contacts/${c.id}`).send({ ...c, address: '9 New Street', measurements: { Bust: '38', Waist: '32' } }).expect(200)
+    const edit = booking(s, { contactId: c.id, request: 'Add piping', getBy: 'delivery', deliveryAddress: '9 New Street', items: [{ ...old.items[0], photoKeys: [], measurements: { Bust: '36', Shoulder: '14' } }] })
+    await s.agent.put(`/api/orders/${old.id}`).send(edit).expect(200)
+    expect((await people())[0]).toMatchObject({ address: '9 New Street', measurements: { Bust: '38', Waist: '32', Shoulder: '14' } })
+  })
 })
 
 describe('returning customer', () => {

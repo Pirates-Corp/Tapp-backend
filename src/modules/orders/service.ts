@@ -190,7 +190,10 @@ export async function updateOrder(shop: Shop, o: OrderDoc, input: OrderInput) {
   try {
     const slot = taken?.slot ?? (slotId ? await Slots.findOne({ _id: slotId, shopId: shop._id }) : null)
     if (slotId && !slot && !same) throw bad('Choose a slot.')
-    o.contactId = await contactForOrder(shop._id, toContact({ ...input, contactId: input.contactId ?? (o.contactId && String(o.contactId)) }, gather(items)), 'tailor')
+    const contactId = o.contactId && String(o.contactId)
+    const { name, phone, email } = o.customer
+    const was = { name, phone, email, ...gather(o.items), contactId, deliveryAddress: o.deliveryAddress, updatesBy: o.updatesBy, getBy: o.getBy, consent: false, broadcastConsent: false }
+    o.contactId = await contactForOrder(shop._id, toContact({ ...input, contactId: input.contactId ?? contactId }, gather(items)), 'tailor', was)
     o.set({
       items,
       pieces,

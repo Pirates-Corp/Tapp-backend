@@ -55,8 +55,10 @@ export const provenPeople = (shopId: Types.ObjectId, p: CustomerProof) => ({ sho
  * Finds the contact an order belongs to, or creates it.
  * - The tailor, and a customer who confirmed a code, also update the saved details.
  * - Anyone else may have typed somebody else's name and phone number, so an existing contact is left as it is.
+ * `was` is the order before an edit. Only what the edit changed is saved, so that correcting an old order
+ * does not bring back an old address or old measurements.
  */
-export async function contactForOrder(shopId: Types.ObjectId, o: FromOrder, by: 'tailor' | CustomerProof | null) {
+export async function contactForOrder(shopId: Types.ObjectId, o: FromOrder, by: 'tailor' | CustomerProof | null, was?: FromOrder) {
   const key = phoneKey(o.phone)
   const proof = by && by !== 'tailor' && by.phoneKey === key ? by : null
   const trusted = by === 'tailor' || !!proof
@@ -71,11 +73,19 @@ export async function contactForOrder(shopId: Types.ObjectId, o: FromOrder, by: 
   c ??= (await Contacts.find({ ...scope, phoneKey: key })).find((x) => sameName(x.name, o.name)) ?? null
   if (c && !trusted) return c._id
 
+  // Another person than before gets everything.
+  const old = c && was?.contactId === String(c._id) ? was : undefined
   c ??= new Contacts({ shopId, measurements: {}, email: proof?.email ?? o.email })
-  c.set({ name: o.name, phone: o.phone, phoneKey: key, updatesBy: o.updatesBy, getBy: o.getBy })
-  if (by === 'tailor' && o.email) c.email = o.email
-  if (o.deliveryAddress) c.address = o.deliveryAddress
-  if (Object.keys(o.measurements).length) mergeMeasurements(c, o.measurements, o.unit)
+  const changed = (k: 'name' | 'phone' | 'email' | 'deliveryAddress' | 'updatesBy' | 'getBy') => !old || old[k] !== o[k]
+  if (changed('name')) c.name = o.name
+  if (changed('phone')) c.set({ phone: o.phone, phoneKey: key })
+  if (changed('updatesBy')) c.updatesBy = o.updatesBy
+  if (changed('getBy')) c.getBy = o.getBy
+  if (by === 'tailor' && o.email && changed('email')) c.email = o.email
+  if (o.deliveryAddress && changed('deliveryAddress')) c.address = o.deliveryAddress
+  const before = old ? convert(old.measurements, old.unit, o.unit) : {}
+  const taken = Object.fromEntries(Object.entries(o.measurements).filter(([k, v]) => before[k] !== v))
+  if (Object.keys(taken).length) mergeMeasurements(c, taken, o.unit)
   if (o.consent) c.consentAt ??= new Date()
   if (o.broadcastConsent) c.broadcastConsentAt ??= new Date()
   await c.save()
