@@ -49,7 +49,7 @@ The frontend passes `/api` requests on to this server, so this server does not n
 
 ### On Vercel
 
-The repositories belong to a GitHub organization and are private, so the Vercel team needs the Pro plan. Make one project for each repository. `vercel.json` already sets the framework and the Mumbai region.
+The repositories belong to a GitHub organization. Vercel's free plan deploys them only while they are public; private ones need the Pro plan. Make one project for each repository. `vercel.json` already sets the framework and the Mumbai region.
 
 1. **MongoDB Atlas:** create a cluster in Mumbai and a database user. Vercel has no fixed addresses, so network access must allow `0.0.0.0/0`. Use a long random password.
 2. **Backend project:** set these production variables, then deploy. Open `/api/health` to check that it answers `{"ok":true}`.
@@ -89,3 +89,5 @@ The Google button appears on the login page once both are set.
 ```
 
 4. Set `STORAGE=s3`, `S3_BUCKET` and `S3_REGION`.
+
+To start before the bucket exists, set `STORAGE=none`. Everything works except adding photos.

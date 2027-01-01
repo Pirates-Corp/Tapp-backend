@@ -4,6 +4,7 @@ import path from 'node:path'
 import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { config } from '../config/index.js'
+import { AppError } from './errors.js'
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const
@@ -56,6 +57,7 @@ export async function saveLocal(key: string, body: Buffer) {
 
 /** A short-lived link that lets the browser upload one photo of exactly this size and type. */
 export async function uploadLink(key: string, type: PhotoType, size: number) {
+  if (config.STORAGE === 'none') throw new AppError(503, 'photos_off', 'Photos can’t be added yet. You can carry on without one.')
   const url = s3
     ? await getSignedUrl(s3, new PutObjectCommand({ Bucket: config.S3_BUCKET, Key: key, ContentType: type, ContentLength: size }), {
         expiresIn: UPLOAD_SECONDS,
@@ -66,12 +68,14 @@ export async function uploadLink(key: string, type: PhotoType, size: number) {
 }
 
 export async function viewLink(key: string | null | undefined) {
-  if (!key) return null
+  if (!key || config.STORAGE === 'none') return null
   return s3 ? getSignedUrl(s3, new GetObjectCommand({ Bucket: config.S3_BUCKET, Key: key }), { expiresIn: VIEW_SECONDS }) : localUrl('GET', key, VIEW_SECONDS)
 }
 
 export async function deletePhotos(keys: string[]) {
   if (!keys.length) return
+  // Photos saved earlier are still in S3, so never act as if they were deleted.
+  if (config.STORAGE === 'none') throw new Error('Photos cannot be deleted while STORAGE is none')
   if (!s3) {
     await Promise.all(keys.map((k) => rm(localPath(k), { force: true })))
     return
