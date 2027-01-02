@@ -13,18 +13,23 @@ export function sameOrigin(req: Request, _res: Response, next: NextFunction) {
   next()
 }
 
-/** Limits how often one visitor can do something that sends email or creates records. */
-export const limit = (name: string, max: number, minutes: number) =>
+const counter = (name: string, max: number, minutes: number, keyGenerator: (req: Request) => string) =>
   rateLimit({
     windowMs: minutes * 60_000,
     limit: max,
     store: new RateStore(name),
-    keyGenerator: (req) => ipKeyGenerator(visitorIp(req)),
+    keyGenerator,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skip: () => config.NODE_ENV === 'test',
     handler: (_req, res) => void res.status(429).json({ error: { code: 'too_many', message: 'Too many tries. Please wait a few minutes.' } }),
   })
+
+/** Limits how often one visitor can do something that sends email or creates records. */
+export const limit = (name: string, max: number, minutes: number) => counter(name, max, minutes, (req) => ipKeyGenerator(visitorIp(req)))
+
+/** Limits tries for one account, also when they come from many places. */
+export const limitEmail = (name: string, max: number, minutes: number) => counter(name, max, minutes, (req) => String(req.body?.email).trim().toLowerCase())
 
 /** Emails a shop may send its customers in a day, so that one shop cannot use up everyone's sending limit. */
 export const emailLimit = rateLimit({

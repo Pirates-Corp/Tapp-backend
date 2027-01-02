@@ -20,14 +20,16 @@ const schema = z
     TRUST_PROXY: z.coerce.number().default(1),
     /** Shared with the website, which sends it with every request. Without it, anyone can reach this server directly. */
     PROXY_SECRET: optional,
-    SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
+    /** With `invite`, knowing an invited address is enough to register it. */
+    SIGNUP_MODE: z.enum(['invite', 'open']).default('open'),
     /** People who can invite tailors. They can always sign in. */
     PLATFORM_ADMIN_EMAILS: list,
     GOOGLE_CLIENT_ID: optional,
     GOOGLE_CLIENT_SECRET: optional,
     RESEND_API_KEY: optional,
     EMAIL_FROM: optional,
-    STORAGE: z.enum(['local', 's3']).default('local'),
+    /** `none` runs the app without photos, such as before the S3 bucket exists. */
+    STORAGE: z.enum(['local', 's3', 'none']).default('local'),
     LOCAL_UPLOAD_DIR: z.string().default('uploads'),
     S3_BUCKET: optional,
     S3_REGION: z.string().default('ap-south-1'),
@@ -50,7 +52,7 @@ const schema = z
     need(!c.SESSION_SECRET.startsWith('development-only'), 'Set SESSION_SECRET to a long random text')
     need(c.APP_URL.startsWith('https://'), 'APP_URL must start with https:// in production')
     need(c.RESEND_API_KEY, 'RESEND_API_KEY is required in production, because login codes go by email')
-    need(!c.VERCEL || c.STORAGE === 's3', 'STORAGE must be s3 on Vercel, because files saved there are lost')
+    need(!c.VERCEL || c.STORAGE !== 'local', 'STORAGE must be s3 or none on Vercel, because files saved there are lost')
     need(!c.VERCEL || c.PROXY_SECRET, 'PROXY_SECRET is required on Vercel. Use the same value in the frontend project')
   })
 

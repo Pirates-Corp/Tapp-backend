@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import { SignJWT, jwtVerify } from 'jose'
 import { config } from '../../config/index.js'
+import { Users } from './model.js'
 
 const key = new TextEncoder().encode(config.SESSION_SECRET)
 const COOKIE = 'tapp_session'
@@ -27,8 +28,11 @@ export async function startSession(res: Response, userId: string) {
 
 export const endSession = (res: Response) => res.clearCookie(COOKIE, { ...cookieOptions(0), maxAge: undefined })
 
-export async function sessionUserId(req: Request) {
-  return ((await verify('tailor', req.cookies?.[COOKIE]))?.uid as string | undefined) ?? null
+export async function sessionUser(req: Request) {
+  const session = await verify('tailor', req.cookies?.[COOKIE])
+  const user = session && (await Users.findById(session.uid))
+  // Login times are kept in whole seconds.
+  return user && session.iat! >= Math.floor((user.sessionsFrom?.getTime() ?? 0) / 1000) ? user : null
 }
 
 /** What a returning customer has proved: that they read email at `email`, saved under `phoneKey`, in one shop. */

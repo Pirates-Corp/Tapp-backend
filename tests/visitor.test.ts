@@ -31,6 +31,7 @@ it('on Vercel, the settings must include S3 and the secret', () => {
   expect(() => loadConfig(env)).not.toThrow()
   expect(() => loadConfig({ ...env, VERCEL: '1' })).toThrow(/STORAGE[\s\S]*PROXY_SECRET/)
   expect(() => loadConfig({ ...env, VERCEL: '1', STORAGE: 's3', S3_BUCKET: 'b', PROXY_SECRET: SECRET })).not.toThrow()
+  expect(() => loadConfig({ ...env, VERCEL: '1', STORAGE: 'none', PROXY_SECRET: SECRET })).not.toThrow()
 })
 
 describe('counting tries in the database', () => {

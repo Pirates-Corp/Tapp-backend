@@ -4,43 +4,54 @@ import { sendEmail } from '../../lib/email.js'
 import { AppError } from '../../lib/errors.js'
 import { parse } from '../../lib/validate.js'
 import { isAdmin } from '../../middleware/auth.js'
-import { limit } from '../../middleware/security.js'
+import { limit, limitEmail } from '../../middleware/security.js'
 import { Shops } from '../shops/model.js'
 import { shopView } from '../shops/service.js'
 import { finishGoogle, googleEnabled, startGoogle } from './google.js'
-import { Users } from './model.js'
-import { sendCodeInput, verifyInput } from './schema.js'
-import { codeEmail, createCode, mayEnter, signIn, useCode, wrongCode } from './service.js'
-import { cookieOptions, endSession, readState, sessionUserId, signState, startSession } from './session.js'
+import { loginInput, registerInput, resetInput, sendCodeInput } from './schema.js'
+import { codeEmail, createCode, mayReset, passwordLogin, register, setPassword, signIn, useCode, wrongCode } from './service.js'
+import { cookieOptions, endSession, readState, sessionUser, signState, startSession } from './session.js'
 
 const GOOGLE_COOKIE = 'tapp_google'
 export const authRoutes = Router()
 
 authRoutes.get('/me', async (req, res) => {
-  const id = await sessionUserId(req)
-  const user = id && (await Users.findById(id))
+  const user = await sessionUser(req)
   const shop = user && (await Shops.findOne({ ownerId: user._id }))
   res.json({
-    user: user ? { email: user.email, name: user.name, isAdmin: isAdmin(user.email) } : null,
+    user: user ? { email: user.email, name: user.name, isAdmin: isAdmin(user) } : null,
     shop: shop ? shopView(shop) : null,
     google: googleEnabled(),
   })
 })
 
+authRoutes.post('/register', limit('register', 10, 60), async (req, res) => {
+  const { email, password } = parse(registerInput, req.body)
+  await startSession(res, String((await register(email, password))._id))
+  res.status(201).json({ ok: true })
+})
+
+authRoutes.post('/login', limit('login', 30, 15), limitEmail('login-email', 20, 15), async (req, res) => {
+  const { email, password } = parse(loginInput, req.body)
+  await startSession(res, String((await passwordLogin(email, password))._id))
+  res.json({ ok: true })
+})
+
+/* Forgot password: a code by email, then a new password. */
 authRoutes.post('/code', limit('login-code', 10, 15), async (req, res) => {
   const { email } = parse(sendCodeInput, req.body)
-  if (await mayEnter(email)) {
+  if (await mayReset(email)) {
     const code = await createCode({ purpose: 'tailor', email })
     if (!code) throw new AppError(429, 'too_many', 'Several codes were sent already. Use the newest one, or try again in an hour.')
-    await sendEmail({ to: email, subject: `${code} is your login code`, text: codeEmail(code, 'login') })
+    await sendEmail({ to: email, subject: `${code} is your code for a new password`, text: codeEmail(code, 'password') })
   }
   res.json({ ok: true })
 })
 
-authRoutes.post('/verify', limit('login-verify', 20, 15), async (req, res) => {
-  const { email, code } = parse(verifyInput, req.body)
+authRoutes.post('/reset', limit('login-verify', 20, 15), async (req, res) => {
+  const { email, code, password } = parse(resetInput, req.body)
   if (!(await useCode({ purpose: 'tailor', email }, code))) throw wrongCode()
-  await startSession(res, String((await signIn({ email }))._id))
+  await startSession(res, String((await setPassword(email, password))._id))
   res.json({ ok: true })
 })
 

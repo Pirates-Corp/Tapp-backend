@@ -5,10 +5,15 @@ export interface User extends Stamps {
   email: string
   name: string
   googleId?: string
+  passwordHash?: string
+  /** Registered with a password, and nobody has shown yet that they read this mailbox. */
+  unconfirmed?: boolean
+  /** Logins from before this moment no longer count. */
+  sessionsFrom?: Date
   lastLoginAt?: Date
 }
 const user = new Schema<User>(
-  { email: { type: String, required: true, unique: true, lowercase: true, trim: true }, name: text, googleId: String, lastLoginAt: Date },
+  { email: { type: String, required: true, unique: true, lowercase: true, trim: true }, name: text, googleId: String, passwordHash: String, unconfirmed: Boolean, sessionsFrom: Date, lastLoginAt: Date },
   opts,
 )
 user.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } })

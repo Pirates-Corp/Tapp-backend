@@ -12,7 +12,7 @@ cp .env.example .env     # set PLATFORM_ADMIN_EMAILS to your own email
 npm run dev              # http://localhost:4000/api/health
 ```
 
-Then start the frontend and open http://localhost:3000/login. Without a Resend key, login codes are printed in this terminal. Without S3, photos go to the `uploads` folder.
+Then start the frontend and open http://localhost:3000/login. Anyone can register with an email and password. Set the password of an address in `PLATFORM_ADMIN_EMAILS` with **Forgot password**, because its owner must confirm it. Without a Resend key, emails are printed in this terminal. Without S3, photos go to the `uploads` folder.
 
 | Command | What it does |
 | --- | --- |
@@ -20,7 +20,7 @@ Then start the frontend and open http://localhost:3000/login. Without a Resend k
 | `npm test` | Runs the tests on a throwaway MongoDB (the first run downloads it) |
 | `npm run typecheck`, `npm run lint` | Checks the code |
 | `npm run build`, `npm start` | Builds and runs the production version |
-| `npm run invite -- tailor@example.com` | Invites a tailor. The platform owner can also do this in the app, on the Invites page |
+| `npm run invite -- tailor@example.com` | Puts a tailor on the invited list, which matters only with `SIGNUP_MODE=invite`. The platform owner can also invite in the app, on the Invites page |
 
 ## How the code is arranged
 
@@ -49,7 +49,7 @@ The frontend passes `/api` requests on to this server, so this server does not n
 
 ### On Vercel
 
-The repositories belong to a GitHub organization and are private, so the Vercel team needs the Pro plan. Make one project for each repository. `vercel.json` already sets the framework and the Mumbai region.
+The repositories belong to a GitHub organization. Vercel's free plan deploys them only while they are public; private ones need the Pro plan. Make one project for each repository. `vercel.json` already sets the framework and the Mumbai region.
 
 1. **MongoDB Atlas:** create a cluster in Mumbai and a database user. Vercel has no fixed addresses, so network access must allow `0.0.0.0/0`. Use a long random password.
 2. **Backend project:** set these production variables, then deploy. Open `/api/health` to check that it answers `{"ok":true}`.
@@ -89,3 +89,5 @@ The Google button appears on the login page once both are set.
 ```
 
 4. Set `STORAGE=s3`, `S3_BUCKET` and `S3_REGION`.
+
+To start before the bucket exists, set `STORAGE=none`. Everything works except adding photos.
