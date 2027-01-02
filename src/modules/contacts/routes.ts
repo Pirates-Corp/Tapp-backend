@@ -3,6 +3,7 @@ import { sendEmail } from '../../lib/email.js'
 import { bad, conflict, notFound } from '../../lib/errors.js'
 import { escapeRegex, phoneKey, sameName } from '../../lib/util.js'
 import { objectId, parse } from '../../lib/validate.js'
+import { requireConfirmed } from '../../middleware/auth.js'
 import { emailLimit } from '../../middleware/security.js'
 import { Orders } from '../orders/model.js'
 import { Contacts, type ContactDoc } from './model.js'
@@ -60,7 +61,7 @@ contactRoutes.delete('/:id', async (req, res) => {
   res.json({ ok: true })
 })
 
-contactRoutes.post('/:id/email', emailLimit, async (req, res) => {
+contactRoutes.post('/:id/email', requireConfirmed, emailLimit, async (req, res) => {
   const { shop } = res.locals
   const c = await load(req.params.id, shop._id)
   if (!c.email) throw bad('This customer has no email address.')

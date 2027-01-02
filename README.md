@@ -12,7 +12,7 @@ cp .env.example .env     # set PLATFORM_ADMIN_EMAILS to your own email
 npm run dev              # http://localhost:4000/api/health
 ```
 
-Then start the frontend and open http://localhost:3000/login. Without a Resend key, login codes are printed in this terminal. Without S3, photos go to the `uploads` folder.
+Then start the frontend and open http://localhost:3000/login. Anyone can register with an email and password. Set the password of an address in `PLATFORM_ADMIN_EMAILS` with **Forgot password**, because its owner must confirm it. Without a Resend key, emails are printed in this terminal. Without S3, photos go to the `uploads` folder.
 
 | Command | What it does |
 | --- | --- |
@@ -20,7 +20,7 @@ Then start the frontend and open http://localhost:3000/login. Without a Resend k
 | `npm test` | Runs the tests on a throwaway MongoDB (the first run downloads it) |
 | `npm run typecheck`, `npm run lint` | Checks the code |
 | `npm run build`, `npm start` | Builds and runs the production version |
-| `npm run invite -- tailor@example.com` | Invites a tailor. The platform owner can also do this in the app, on the Invites page |
+| `npm run invite -- tailor@example.com` | Puts a tailor on the invited list, which matters only with `SIGNUP_MODE=invite`. The platform owner can also invite in the app, on the Invites page |
 
 ## How the code is arranged
 

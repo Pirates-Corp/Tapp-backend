@@ -6,7 +6,7 @@ import { requireAdmin } from '../../middleware/auth.js'
 import { Invites } from './model.js'
 import { inviteInput } from './schema.js'
 
-/* The platform owner's list of tailors who may create a shop. */
+/* Tailors the platform owner invited. With SIGNUP_MODE=invite, only they can register. */
 export const inviteRoutes = Router()
 inviteRoutes.use(requireAdmin)
 
@@ -19,7 +19,7 @@ inviteRoutes.post('/', async (req, res) => {
   const { email } = parse(inviteInput, req.body)
   const r = await Invites.updateOne({ email }, { $setOnInsert: { email } }, { upsert: true })
   if (r.upsertedCount)
-    await sendEmail({ to: email, subject: 'You are invited to open your tailor shop online', text: `You can now create your shop, take bookings by link and follow your orders.\n\nSign in with this email address: ${config.APP_URL}/login` })
+    await sendEmail({ to: email, subject: 'You are invited to open your tailor shop online', text: `You can now create your shop, take bookings by link and follow your orders.\n\nRegister with this email address: ${config.APP_URL}/register` })
   res.status(201).json({ ok: true })
 })
 

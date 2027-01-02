@@ -20,7 +20,8 @@ const schema = z
     TRUST_PROXY: z.coerce.number().default(1),
     /** Shared with the website, which sends it with every request. Without it, anyone can reach this server directly. */
     PROXY_SECRET: optional,
-    SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
+    /** With `invite`, knowing an invited address is enough to register it. */
+    SIGNUP_MODE: z.enum(['invite', 'open']).default('open'),
     /** People who can invite tailors. They can always sign in. */
     PLATFORM_ADMIN_EMAILS: list,
     GOOGLE_CLIENT_ID: optional,

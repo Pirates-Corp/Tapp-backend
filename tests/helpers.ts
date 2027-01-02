@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { expect } from 'vitest'
 import { createApp } from '../src/app.js'
-import { Invites } from '../src/modules/auth/model.js'
+import { Users } from '../src/modules/auth/model.js'
 import { today } from '../src/lib/util.js'
 import { outbox } from './setup.js'
 
@@ -9,11 +9,14 @@ export const app = createApp()
 export const addDays = (n: number, from = today()) => new Date(Date.parse(from) + n * 864e5).toISOString().slice(0, 10)
 export const lastCode = () => /\d{6}/.exec(outbox.at(-1)!.subject)![0]
 
+export const PASSWORD = 'correct horse'
+
+/** A tailor who has confirmed their address. */
 export async function login(email: string) {
-  await Invites.updateOne({ email }, { email }, { upsert: true })
+  await Users.updateOne({ email }, { email }, { upsert: true })
   const agent = request.agent(app)
   await agent.post('/api/auth/code').send({ email }).expect(200)
-  await agent.post('/api/auth/verify').send({ email, code: lastCode() }).expect(200)
+  await agent.post('/api/auth/reset').send({ email, code: lastCode(), password: PASSWORD }).expect(200)
   return agent
 }
 

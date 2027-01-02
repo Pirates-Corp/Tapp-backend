@@ -15,7 +15,7 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   outbox.length = 0
-  config.SIGNUP_MODE = 'invite'
+  config.SIGNUP_MODE = 'open'
   for (const c of Object.values(mongoose.connection.collections)) await c.deleteMany({})
 })
 afterAll(disconnect)

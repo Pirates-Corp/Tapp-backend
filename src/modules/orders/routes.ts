@@ -4,6 +4,7 @@ import { sendEmail } from '../../lib/email.js'
 import { bad, notFound } from '../../lib/errors.js'
 import { escapeRegex } from '../../lib/util.js'
 import { objectId, parse } from '../../lib/validate.js'
+import { requireConfirmed } from '../../middleware/auth.js'
 import { emailLimit } from '../../middleware/security.js'
 import { Contacts } from '../contacts/model.js'
 import { emailInput } from '../contacts/schema.js'
@@ -98,7 +99,7 @@ orderRoutes.post('/:id/save-measurements', async (req, res) => {
   res.json(contactView(c))
 })
 
-orderRoutes.post('/:id/email', emailLimit, async (req, res) => {
+orderRoutes.post('/:id/email', requireConfirmed, emailLimit, async (req, res) => {
   const { shop } = res.locals
   const o = await load(req.params.id, shop._id)
   if (!o.customer.email) throw bad('This customer has no email address.')

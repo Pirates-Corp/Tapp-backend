@@ -1,10 +1,11 @@
 import { createHmac, randomInt } from 'node:crypto'
 import type { Types } from 'mongoose'
 import { config } from '../../config/index.js'
-import { AppError, bad } from '../../lib/errors.js'
+import { AppError, bad, conflict } from '../../lib/errors.js'
 import { isDuplicate } from '../../lib/util.js'
-import { isAdmin } from '../../middleware/auth.js'
+import { adminEmail } from '../../middleware/auth.js'
 import { Invites, LoginCodes, Users } from './model.js'
+import { hashPassword, passwordMatches } from './password.js'
 
 const MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -46,9 +47,38 @@ export const wrongCode = () => bad('That code is not right, or it has expired. C
 export const codeEmail = (code: string, who: string) =>
   `Your ${who} code is ${code}\n\nIt works for ${MINUTES} minutes. If you did not ask for it, you can ignore this email.`
 
-export async function mayEnter(email: string) {
-  if (config.SIGNUP_MODE === 'open' || isAdmin(email)) return true
-  return !!((await Users.exists({ email })) || (await Invites.exists({ email })))
+const mayJoin = async (email: string) => config.SIGNUP_MODE === 'open' || adminEmail(email) || !!(await Invites.exists({ email }))
+const notInvited = () => new AppError(403, 'not_invited', 'This email is not on the invited list yet.')
+
+/** The platform owner's address counts as taken, because its owner must confirm it with a code. */
+export async function register(email: string, password: string) {
+  const taken = () => conflict('This email already has an account. Log in, or choose Forgot password to set a new one.', 'has_account')
+  if (adminEmail(email) || (await Users.exists({ email }))) throw taken()
+  if (!(await mayJoin(email))) throw notInvited()
+  try {
+    const user = await Users.create({ email, passwordHash: await hashPassword(password), unconfirmed: true, lastLoginAt: new Date() })
+    await Invites.updateOne({ email }, { usedAt: new Date() })
+    return user
+  } catch (e) {
+    throw isDuplicate(e) ? taken() : e
+  }
+}
+
+export async function passwordLogin(email: string, password: string) {
+  const user = await Users.findOne({ email })
+  if (!(await passwordMatches(password, user?.passwordHash))) throw new AppError(401, 'wrong_password', 'The email or password is not right.')
+  user!.lastLoginAt = new Date()
+  return user!.save()
+}
+
+export const mayReset = async (email: string) => adminEmail(email) || !!(await Users.exists({ email }))
+
+/** Call only after the code sent to this address was right. Ends every other login. */
+export async function setPassword(email: string, password: string) {
+  const user = await signIn({ email })
+  user.passwordHash = await hashPassword(password)
+  user.sessionsFrom = new Date()
+  return user.save()
 }
 
 interface GoogleProfile {
@@ -65,9 +95,9 @@ export async function signIn(who: { email: string } | GoogleProfile) {
   let user = google && (await Users.findOne({ googleId: google.googleId }))
   if (!user) {
     user = await Users.findOne({ email: who.email })
-    if (google && !google.ownedByGoogle) throw new AppError(403, 'use_code', 'Please sign in with a code sent to your email.')
+    if (google && !google.ownedByGoogle) throw new AppError(403, 'use_password', 'Please log in with your password.')
     if (!user) {
-      if (!(await mayEnter(who.email))) throw new AppError(403, 'not_invited', 'This email is not on the invited list yet.')
+      if (!(await mayJoin(who.email))) throw notInvited()
       try {
         user = await Users.create({ email: who.email })
       } catch (e) {
@@ -80,6 +110,12 @@ export async function signIn(who: { email: string } | GoogleProfile) {
   if (google) {
     user.googleId = google.googleId
     user.name ||= google.name
+  }
+  if (user.unconfirmed) {
+    // Whoever registered this address may not be its owner, so their password and logins end here.
+    user.unconfirmed = false
+    user.passwordHash = undefined
+    user.sessionsFrom = new Date()
   }
   user.lastLoginAt = new Date()
   await user.save()
